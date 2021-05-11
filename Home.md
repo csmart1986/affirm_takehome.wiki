@@ -1,0 +1,32 @@
+**# Design Decisions**
+
+My design decisions were based on my interpretation of the prompt and the code that was currently available.  Ideally, I would be able to ask clarifying follow-up questions before I started coding because my approach would likely change with a better understanding of the intended merchant and customer user experience.  
+
+My understanding of the POST /api/merchant_config endpoint was that a merchant would make a request, likely through a form on the frontend, that includes a unique merchant_id, business name, min and max loan amount, and whether or not prequal should be enabled.  This information would then become an entry in the MerchantConfiguration model if the information was valid and the merchant was not already in the table.  There was some ambiguity in regards to what other models and routes were available so I also assumed that there would another table where merchant Ids were saved, and that there would be a different route that allows a merchant to edit the current configurations.  I also assumed that the merchant already has a registered account with Affirm (so they have a merchant_id) but have not signed up for the Prequal program yet (so they are not in the MerchantConfiguration model).
+
+My POST route first checks if a merchant_id was sent with the request.  If it was not included then an error is sent back as a response.  If a merchant_id was included, we need to check if that specific ID already exists in the model.  To do this, I called the get_merchant_configuration function that uses the .findByPk query method to take the merchant_Id that is attached to the request and looks for that Id in the MerchantConfiguration model.  If it finds a result, it means the merchant_id is already there and another error message is sent back.  I wrapped that code in a try/catch block so that if something went wrong during the get_merchant_configuration call then the catch block and its error message would be triggered.  If the merchant Id that was sent with the request is new, then MerchantConfiguration.create is called to create a row in the model with the information that is attached to the request.  I included a try/catch block here, too, to catch errors that arise during this call to the database.  Otherwise, if the merchant configs were successfully added to the model, then a 200 status code is sent back in response.
+
+I kept the merchant_id as the primary key in the MerchantConfiguration model since it is used to identify every distinct row, or merchant.  I took out the auto-increment feature since merchant’s should be providing their own merchant_id.  
+
+I added a custom validator to the maximum_loan_amount to ensure that the maximum loan amount declared by the merchant is greater than the minimum loan amount.  Additionally, a min value validator is set to 0 so there can be no negative loan amounts.
+
+I added the prequal_enabled column to the MerchantConfiguration model.  A merchant would specify if prequal is enabled or disabled so its value would be either true or false when the POST request is generated.  Since a null value isn’t allowed, I had to change the seed data to reflect this, or a validation error would have occurred.  
+
+The model validations could also be incorporated on the frontend when the merchants input their configurations that are sent with the POST request.  That way if any of the fields are empty or contain the wrong information, the error is flagged before the request is sent to the backend and the database.   
+
+I struggled with writing the unit tests.  I was having difficulty distinguishing between unit test versus integration test use cases in regards to the code I had written.  I thought I needed integration tests to check my routes and database calls.  When I attempted to code them out, I ran into errors that I could not debug by myself.  I recognize that this is an area that I need to work on, and my hope is that if I get this apprenticeship, there will be further opportunities to develop those skills with my mentor and other Affirm engineers.
+
+
+**# Future Improvements/Extensions**
+
+Future work on this project could include incorporating a Merchant model that has general information about each merchant in it.  Its primary key would be the merchant’s assigned merchant_id.  Since there is a one-to-one association between a merchant and a merchant configuration, Merchant_Configuration.belongsTo(Merchant) could be used to automatically incorporate the merchant_id as the foreign key in the MerchantConfiguration model.   
+
+It could be helpful to add a Customer Information model.  Since a single customer can have multiple loan applications and payment schedules, having the customer Id as the foreign key in both of those models would make it easier to pull all the information about a customer.  That could be done with a GET request that utilizes Customer.findByPk(customerId) and include the instance from loan application and payment schedule models where the customer ID foreign key matches the customerId from the Customer model.  
+
+Additionally, there is an association between the customer’s loan application and a merchant.  The LoanApplication model needs to have a merchant_id attached to it.  A single loan application has one merchant associated with it.  A merchant can have many loan applications.  Therefore the following associations would apply: LoanApplication.belongsTo(MerchantConfiguration) and MerchantConfiguration.hasMany(LoanApplication).  This would generate a foreign key in the Loan model that corresponds to the merchant Id associated with the loan.  You could then create a query to find all loan applications associated with a single merchant.  
+
+Additional routes should be created for further functionality, but they would be dependent on how one decides to finish building out the models.  In regards to the /api/merchant_config endpoint, it would be good to incorporate a PUT route so merchants can edit their configurations and a DELETE route if they no longer want to be part of the Prequal program.  
+
+In general, the current set up for this application is not very secure.  It only relies on merchants providing their merchant_id whenever making requests.   It would be better to have some sort of user authentication where you get the merchant_id from the logged in user’s session rather than having it come from the frontend.  
+
+
